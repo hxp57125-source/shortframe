@@ -1,0 +1,17 @@
+const test=require('node:test'),assert=require('node:assert/strict'),sf=require('../core.js');
+test('example passes with no warnings',()=>assert.deepEqual(sf.validate(sf.example()),{errors:[],warnings:[]}));
+test('compile includes every timed shot',()=>{const s=sf.compile(sf.example());assert.match(s,/0–3s/);assert.match(s,/3–7s/);assert.match(s,/7–10s/);assert.match(s,/静音/);});
+test('detect gap',()=>{let p=sf.example();p.shots[1].start=4;assert.match(sf.validate(p).errors.join(),/空档/);});
+test('detect overlap',()=>{let p=sf.example();p.shots[1].start=2;assert.match(sf.validate(p).errors.join(),/重叠/);});
+test('reject end before start',()=>{let p=sf.example();p.shots[1].end=2;assert.match(sf.validate(p).errors.join(),/无效/);});
+test('reject bad duration',()=>{let p=sf.example();p.duration=0;assert.match(sf.validate(p).errors.join(),/总时长/);});
+test('reject missing subject',()=>{let p=sf.example();p.subject=' ';assert.match(sf.validate(p).errors.join(),/主体/);});
+test('reject wrong last end',()=>{let p=sf.example();p.shots.at(-1).end=9;assert.match(sf.validate(p).errors.join(),/最后一段/);});
+test('detect short shot warning',()=>{let p=sf.example();p.shots[0].end=1;p.shots[1].start=1;assert.match(sf.validate(p).warnings.join(),/1.5/);});
+test('normalize supports string numbers',()=>{let p=sf.example();p.duration='10';p.shots[0].start='0';assert.equal(sf.normalize(p).duration,10);});
+test('reject invalid JSON shapes',()=>{for(const x of [null,{},[],{shots:[null]}])assert.throws(()=>sf.normalize(x));});
+test('invalid project cannot compile',()=>{let p=sf.example();p.shots=[];assert.throws(()=>sf.compile(p));});
+test('empty numeric fields are rejected',()=>{let p=sf.example();p.shots[0].start=' ';assert.match(sf.validate(p).errors.join(),/无效/);});
+test('normalize discards unrelated keys',()=>{let p=sf.example();p.secret='unused';assert.equal(sf.normalize(p).secret,undefined);});
+test('float timing tolerance',()=>{let p=sf.example();p.shots[1].start=3.000000000000001;assert.equal(sf.validate(p).errors.length,0);});
+test('invalid draft can be restored without allowing export',()=>{const p=sf.example();p.shots[1].start=4;const restored=sf.normalize(p,{allowInvalid:true});assert.equal(restored.shots[1].start,4);assert.throws(()=>sf.compile(restored));});
